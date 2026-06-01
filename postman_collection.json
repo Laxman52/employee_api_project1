@@ -1,0 +1,266 @@
+{
+  "info": {
+    "name": "Employee Data Processing API",
+    "description": "Complete test collection for Project 1. Import this into Postman and run each request in order.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8000",
+      "type": "string"
+    },
+    {
+      "key": "employee_id",
+      "value": "",
+      "type": "string",
+      "description": "This gets filled automatically after you create an employee"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Health Check",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/health",
+        "description": "Always test this first. Should return 200 with status: healthy"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Service is healthy', () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.status).to.equal('healthy');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Create Employee (Valid)",
+      "request": {
+        "method": "POST",
+        "url": "{{base_url}}/employees",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Arjun Kumar\",\n  \"email\": \"arjun.kumar@company.com\",\n  \"department\": \"Integration\",\n  \"salary\": 650000,\n  \"role\": \"Developer\",\n  \"phone\": \"+91-9876543210\"\n}"
+        },
+        "description": "Creates a new employee. Note the response has extra fields: id, salary_grade, created_at, status — these are ADDED by our processing logic."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 201 Created', () => pm.response.to.have.status(201));",
+              "pm.test('Response has id', () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.id).to.be.a('string');",
+              "  // Save the employee ID for later requests",
+              "  pm.collectionVariables.set('employee_id', body.id);",
+              "  console.log('Saved employee ID:', body.id);",
+              "});",
+              "pm.test('Salary grade is calculated', () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.salary_grade).to.equal('C'); // 650000 = grade C",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Create Second Employee",
+      "request": {
+        "method": "POST",
+        "url": "{{base_url}}/employees",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Priya Sharma\",\n  \"email\": \"priya.sharma@company.com\",\n  \"department\": \"AI Engineering\",\n  \"salary\": 1500000,\n  \"role\": \"AI Architect\"\n}"
+        },
+        "description": "Creates a second employee with higher salary. Note: phone is optional — not included here. salary_grade should be A (15 LPA)."
+      }
+    },
+    {
+      "name": "4. Create Employee (Duplicate Email — should FAIL)",
+      "request": {
+        "method": "POST",
+        "url": "{{base_url}}/employees",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Someone Else\",\n  \"email\": \"arjun.kumar@company.com\",\n  \"department\": \"HR\",\n  \"salary\": 400000,\n  \"role\": \"Manager\"\n}"
+        },
+        "description": "This should return 400 Bad Request because arjun.kumar@company.com already exists. Our duplicate check logic catches this."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 400 — duplicate rejected', () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Create Employee (Invalid Data — should FAIL)",
+      "request": {
+        "method": "POST",
+        "url": "{{base_url}}/employees",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"A\",\n  \"email\": \"not-an-email\",\n  \"salary\": -5000\n}"
+        },
+        "description": "This should return 422 Unprocessable Entity. Name is too short (1 char, min is 2). Salary is negative. Department and role are missing. Pydantic catches all of this BEFORE our code even runs."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 422 — validation failed', () => pm.response.to.have.status(422));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Get All Employees",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/employees",
+        "description": "Returns all employees. Should show both employees created above."
+      }
+    },
+    {
+      "name": "7. Get All — Filter by Department",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{base_url}}/employees?department=Integration",
+          "host": ["{{base_url}}"],
+          "path": ["employees"],
+          "query": [
+            { "key": "department", "value": "Integration" }
+          ]
+        },
+        "description": "Filter by department using query param. Only Arjun should appear."
+      }
+    },
+    {
+      "name": "8. Get All — Filter by Salary Grade A",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{base_url}}/employees?salary_grade=A",
+          "host": ["{{base_url}}"],
+          "path": ["employees"],
+          "query": [
+            { "key": "salary_grade", "value": "A" }
+          ]
+        },
+        "description": "Filter by salary grade. Only Priya (15 LPA = Grade A) should appear."
+      }
+    },
+    {
+      "name": "9. Get Single Employee",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/employees/{{employee_id}}",
+        "description": "Get Arjun by his ID. The employee_id variable was saved automatically in Test 2."
+      }
+    },
+    {
+      "name": "10. Get Employee — Not Found (should FAIL)",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/employees/fake-id-that-doesnt-exist",
+        "description": "Should return 404 Not Found. Standard REST convention for missing resources."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 404 Not Found', () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11. Update Employee (Partial)",
+      "request": {
+        "method": "PATCH",
+        "url": "{{base_url}}/employees/{{employee_id}}",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"salary\": 900000,\n  \"role\": \"Senior Developer\"\n}"
+        },
+        "description": "Only updates salary and role. Name, email, department stay unchanged. Notice salary_grade should now change from C to B (900000 = 9 LPA = Grade B). updated_at field gets added."
+      }
+    },
+    {
+      "name": "12. Get Employee After Update",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/employees/{{employee_id}}",
+        "description": "Verify the update worked. salary should be 900000, role should be Senior Developer, salary_grade should be B."
+      }
+    },
+    {
+      "name": "13. Department Summary",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/departments/summary",
+        "description": "Aggregated report by department. Shows count, average salary, grade breakdown. This is data aggregation — computed on the fly from raw records."
+      }
+    },
+    {
+      "name": "14. Delete Employee",
+      "request": {
+        "method": "DELETE",
+        "url": "{{base_url}}/employees/{{employee_id}}",
+        "description": "Delete Arjun. Should return success message."
+      }
+    },
+    {
+      "name": "15. Verify Deletion",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/employees/{{employee_id}}",
+        "description": "Try to get Arjun after deletion. Should return 404 — he's gone."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 404 — employee is deleted', () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
